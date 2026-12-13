@@ -64,6 +64,8 @@ public class ModConfig {
         public boolean allowPublicQuery = false;
         /** broadcast coordinates to everyone when /whereis is used */
         public boolean broadcastOnQuery = true;
+        /** seconds of the glowing (outline highlight) effect after /here and broadcast /whereis; 0 = disabled */
+        public int highlightSeconds = 5;
     }
 
     public static ModConfig load() {

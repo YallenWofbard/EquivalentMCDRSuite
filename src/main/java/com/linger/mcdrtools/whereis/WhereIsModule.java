@@ -55,6 +55,7 @@ public final class WhereIsModule {
         Component text = buildCoordText(target);
         if (cfg.broadcastOnQuery || isOp) {
             server.getPlayerList().broadcastSystemMessage(text, false);
+            applyGlow(server, target, cfg.highlightSeconds);
         } else {
             c.getSource().sendSuccess(() -> text, false);
         }
@@ -66,9 +67,25 @@ public final class WhereIsModule {
             msg(c, "§c请在游戏内使用此指令");
             return 0;
         }
+        var cfg = McdrTools.getConfig().whereis;
+        MinecraftServer server = c.getSource().getServer();
         Component text = buildCoordText(player);
-        c.getSource().getServer().getPlayerList().broadcastSystemMessage(text, false);
+        server.getPlayerList().broadcastSystemMessage(text, false);
+        applyGlow(server, player, cfg.highlightSeconds);
         return 1;
+    }
+
+    /** Give the target the vanilla glowing outline (highlight). Client needs nothing installed. */
+    private static void applyGlow(MinecraftServer server, ServerPlayer target, int seconds) {
+        if (seconds <= 0) return;
+        try {
+            String name = target.getGameProfile().name();
+            server.getCommands().performPrefixedCommand(
+                    server.createCommandSourceStack(),
+                    "effect give " + name + " minecraft:glowing " + seconds + " 0 true");
+        } catch (Exception e) {
+            McdrTools.LOGGER.warn("[MCDRTools/WhereIs] 高亮失败: {}", e.getMessage());
+        }
     }
 
     private static Component buildCoordText(ServerPlayer p) {
