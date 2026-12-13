@@ -32,7 +32,7 @@ MCDR 插件功能移植到 Fabric：多槽位备份/定时回档、入服提示�
 
 ## 安装
 
-1. 把编译出的 `mcdrtools-1.0.0.jar` 放进服务器的 `mods/` 文件夹。
+1. 把编译出的 `mcdrtools-1.0.1.jar` 放进服务器的 `mods/` 文件夹。
 2. 重启服务器。首次启动会在 `config/mcdrtools.json` 生成配置文件。
 3. 编辑配置文件（改完在游戏内用 `/qb reload` 或 `/motd reload` 重载）。
 
@@ -118,7 +118,7 @@ MCDR 插件功能移植到 Fabric：多槽位备份/定时回档、入服提示�
 gradle build
 ```
 
-产物位于 `build/libs/mcdrtools-1.0.0.jar`。
+产物位于 `build/libs/mcdrtools-1.0.1.jar`。
 
 ## 许可证
 
