@@ -48,6 +48,8 @@ public final class BackupModule {
     private static final Path ROOT = Paths.get("qb_multi");
     private static final Path WORLD = Paths.get("world");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    /** Human-readable name for automatic backups, e.g. "2026年12月17日 21:30 自动备份". */
+    private static final DateTimeFormatter AUTO_NAME_FMT = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm");
 
     // runtime state
     private static int pendingSlot = -1;         // slot pending restore
@@ -58,6 +60,22 @@ public final class BackupModule {
 
     private static ModConfig.Backup cfg() {
         return McdrTools.getConfig().backup;
+    }
+
+    // ---- public hooks for the admin chat menu (/mcdr) ----
+    /** Restart the scheduled-backup countdown from now. */
+    public static void resetTimer() {
+        lastBackupNanos = System.nanoTime();
+    }
+
+    /** Enable or disable scheduled backup at runtime. */
+    public static void setScheduled(boolean enabled) {
+        scheduledEnabled = enabled;
+    }
+
+    /** Trigger a backup from another module; returns 1 on success, 0 on failure. */
+    public static int doBackupPublic(MinecraftServer server, String comment) {
+        return doBackup(server, comment);
     }
 
     private static boolean admin(CommandSourceStack src) {
@@ -120,8 +138,9 @@ public final class BackupModule {
         long elapsedMin = (System.nanoTime() - lastBackupNanos) / 1_000_000_000L / 60L;
         if (elapsedMin >= cfg().intervalMinutes) {
             lastBackupNanos = System.nanoTime();
-            McdrTools.LOGGER.info("[MCDRTools/Backup] 定时备份触发");
-            doBackup(server, "定时备份");
+            String autoName = LocalDateTime.now().format(AUTO_NAME_FMT) + " 自动备份";
+            McdrTools.LOGGER.info("[MCDRTools/Backup] 定时备份触发: {}", autoName);
+            doBackup(server, autoName);
         }
     }
 

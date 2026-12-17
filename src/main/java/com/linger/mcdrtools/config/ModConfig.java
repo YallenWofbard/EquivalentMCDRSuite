@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDate;
 
 /**
  * Unified configuration for all MCDR Tools modules.
@@ -28,8 +29,8 @@ public class ModConfig {
         public int slots = 5;
         /** scheduled backup (TQB) enabled */
         public boolean scheduledBackup = true;
-        /** minutes between automatic backups */
-        public int intervalMinutes = 30;
+        /** minutes between automatic backups (default 1440 = once per day) */
+        public int intervalMinutes = 1440;
         /** only auto-backup when at least one player is online */
         public boolean requireOnlinePlayers = false;
         /** files skipped while copying (session.lock etc.) */
@@ -81,11 +82,18 @@ public class ModConfig {
                 if (cfg.whereis == null) cfg.whereis = new WhereIs();
             } else {
                 cfg = new ModConfig();
+            }
+            // Auto-record the first launch date so %days% is never stuck at 0.
+            if (cfg.motd == null) cfg.motd = new Motd();
+            if (cfg.motd.startDate == null || cfg.motd.startDate.isBlank()) {
+                cfg.motd.startDate = LocalDate.now().toString();
                 save(cfg);
+                McdrTools.LOGGER.info("[MCDRTools] 已记录开服日期: {}", cfg.motd.startDate);
             }
         } catch (Exception e) {
             McdrTools.LOGGER.error("[MCDRTools] 读取配置失败，使用默认配置: {}", e.getMessage());
             cfg = new ModConfig();
+            cfg.motd.startDate = LocalDate.now().toString();
         }
         return cfg;
     }

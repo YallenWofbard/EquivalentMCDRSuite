@@ -3,6 +3,7 @@ package com.linger.mcdrtools;
 import com.linger.mcdrtools.backup.BackupModule;
 import com.linger.mcdrtools.config.ModConfig;
 import com.linger.mcdrtools.joinmotd.JoinMotdModule;
+import com.linger.mcdrtools.menu.AdminMenuModule;
 import com.linger.mcdrtools.whereis.WhereIsModule;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -30,12 +31,13 @@ public class McdrTools implements ModInitializer {
         BackupModule.registerCommands();
         JoinMotdModule.register();
         WhereIsModule.registerCommands();
+        AdminMenuModule.register();
 
         // Backup module server lifecycle hooks (scheduled backup, restore-on-restart)
         ServerLifecycleEvents.SERVER_STARTED.register(BackupModule::onServerStarted);
         ServerLifecycleEvents.SERVER_STOPPING.register(BackupModule::onServerStopping);
 
-        LOGGER.info("[MCDRTools] 加载完成。指令: /qb, /tqb, /motd, /whereis, /here");
+        LOGGER.info("[MCDRTools] 加载完成。指令: /mcdr(管理菜单), /qb, /tqb, /motd, /whereis, /here");
     }
 
     public static ModConfig getConfig() {
