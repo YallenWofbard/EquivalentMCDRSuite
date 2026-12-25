@@ -8,3 +8,8 @@ out/
 .classpath
 .project
 .settings/
+# Local-only IDE / Gradle wrapper (points to a local zip, not for GitHub)
+/gradle/
+/gradlew
+/gradlew.bat
+/打开方式.txt

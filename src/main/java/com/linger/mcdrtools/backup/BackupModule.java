@@ -78,6 +78,96 @@ public final class BackupModule {
         return doBackup(server, comment);
     }
 
+    /** Purge backups older than keepDays and compact the remaining slots. Returns number removed. */
+    public static int cleanupExpiredPublic(MinecraftServer server) {
+        try {
+            int removed = cleanupAndCompact();
+            if (removed > 0) {
+                McdrTools.LOGGER.info("[MCDRTools/Backup] 已清理 {} 个过期备份槽位", removed);
+                if (cfg().notifyPlayers && server != null) {
+                    server.getPlayerList().broadcastSystemMessage(
+                            Component.literal("§e[备份] 已自动清理 " + removed + " 个超过 "
+                                    + cfg().keepDays + " 天的旧备份"), false);
+                }
+            }
+            return removed;
+        } catch (IOException e) {
+            McdrTools.LOGGER.error("[MCDRTools/Backup] 清理过期备份异常", e);
+            return 0;
+        }
+    }
+
+    /** Delete expired slots by timestamp, cap by slot count, then compact into slot1..slotN. */
+    private static int cleanupAndCompact() throws IOException {
+        int keepDays = Math.max(1, cfg().keepDays);
+        int maxSlots = Math.max(1, cfg().slots);
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(keepDays);
+
+        List<SlotEntry> entries = new ArrayList<>();
+        for (int i = 1; i <= 99; i++) {
+            Path p = slotPath(i);
+            if (!Files.exists(p.resolve("world"))) continue;
+            entries.add(new SlotEntry(i, parseSlotTime(readInfo(i))));
+        }
+
+        int removed = 0;
+        List<SlotEntry> survivors = new ArrayList<>();
+        for (SlotEntry e : entries) {
+            if (e.time != null && e.time.isBefore(cutoff)) {
+                deleteRecursively(slotPath(e.slot));
+                removed++;
+            } else {
+                survivors.add(e);
+            }
+        }
+
+        // newest first; slots without a valid timestamp are retained but ranked last
+        survivors.sort((a, b) -> {
+            if (a.time == null && b.time == null) return Integer.compare(a.slot, b.slot);
+            if (a.time == null) return 1;
+            if (b.time == null) return -1;
+            return b.time.compareTo(a.time);
+        });
+        if (survivors.size() > maxSlots) {
+            for (int i = maxSlots; i < survivors.size(); i++) {
+                deleteRecursively(slotPath(survivors.get(i).slot));
+                removed++;
+            }
+            survivors = new ArrayList<>(survivors.subList(0, maxSlots));
+        }
+
+        // move through a staging directory so renumbering never overwrites a live slot
+        Path stage = ROOT.resolve(".reorder");
+        deleteRecursively(stage);
+        Files.createDirectories(stage);
+        for (SlotEntry e : survivors) {
+            moveDir(slotPath(e.slot), stage.resolve("slot" + e.slot));
+        }
+        for (int k = 0; k < survivors.size(); k++) {
+            moveDir(stage.resolve("slot" + survivors.get(k).slot), slotPath(k + 1));
+        }
+        deleteRecursively(stage);
+        return removed;
+    }
+
+    private static LocalDateTime parseSlotTime(SlotInfo info) {
+        if (info == null || info.time == null || info.time.isBlank()) return null;
+        try {
+            return LocalDateTime.parse(info.time.trim(), TIME_FMT);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static final class SlotEntry {
+        final int slot;
+        final LocalDateTime time;
+        SlotEntry(int slot, LocalDateTime time) {
+            this.slot = slot;
+            this.time = time;
+        }
+    }
+
     private static boolean admin(CommandSourceStack src) {
         return src.permissions().hasPermission(Permissions.COMMANDS_MODERATOR);
     }
@@ -120,8 +210,9 @@ public final class BackupModule {
     public static void onServerStarted(MinecraftServer server) {
         scheduledEnabled = cfg().scheduledBackup;
         lastBackupNanos = System.nanoTime();
-        McdrTools.LOGGER.info("[MCDRTools/Backup] 备份模块就绪，槽位={}, 定时={}分钟",
-                cfg().slots, cfg().intervalMinutes);
+        McdrTools.LOGGER.info("[MCDRTools/Backup] 备份模块就绪，槽位={}, 保留={}天, 定时={}分钟",
+                cfg().slots, cfg().keepDays, cfg().intervalMinutes);
+        cleanupExpiredPublic(server);
     }
 
     public static void onServerStopping(MinecraftServer server) {
@@ -172,18 +263,8 @@ public final class BackupModule {
             // flush world to disk first
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "save-all flush");
 
-            int slots = Math.max(1, cfg().slots);
             Files.createDirectories(ROOT);
 
-            // shift slots: slotN -> slotN+1, dropping the last
-            for (int i = slots - 1; i >= 2; i--) {
-                Path from = slotPath(i - 1);
-                Path to = slotPath(i);
-                if (Files.exists(from)) {
-                    deleteRecursively(to);
-                    moveDir(from, to);
-                }
-            }
             Path target = slotPath(1);
             deleteRecursively(target);
             Files.createDirectories(target);
@@ -194,6 +275,9 @@ public final class BackupModule {
             info.comment = comment == null || comment.isEmpty() ? "手动备份" : comment;
             info.time = LocalDateTime.now().format(TIME_FMT);
             Files.writeString(target.resolve("info.json"), GSON.toJson(info));
+
+            // purge backups older than keepDays, cap by slots, and renumber oldest->newest
+            cleanupAndCompact();
 
             if (cfg().notifyPlayers) {
                 server.getPlayerList().broadcastSystemMessage(

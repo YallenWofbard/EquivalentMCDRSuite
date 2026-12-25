@@ -25,8 +25,10 @@ public class ModConfig {
 
     public static class Backup {
         public boolean enabled = true;
-        /** number of backup slots (like QuickBackupM) */
-        public int slots = 5;
+        /** number of backup slots (like QuickBackupM); default 7 = one week of daily backups */
+        public int slots = 7;
+        /** keep backups newer than this many days; older slots are deleted automatically */
+        public int keepDays = 7;
         /** scheduled backup (TQB) enabled */
         public boolean scheduledBackup = true;
         /** minutes between automatic backups (default 1440 = once per day) */

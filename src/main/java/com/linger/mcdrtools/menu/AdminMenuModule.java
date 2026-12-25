@@ -27,6 +27,7 @@ import java.time.temporal.ChronoUnit;
 public final class AdminMenuModule {
 
     private static final int MAX_MINUTES = 10080; // 7 days
+    private static final int MAX_KEEP_DAYS = 30;  // retention limit for /mcdr keep
     private static final DateTimeFormatter BACKUP_NAME_FMT = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm");
 
     public static void register() {
@@ -38,6 +39,10 @@ public final class AdminMenuModule {
                     .then(Commands.literal("interval")
                             .then(Commands.argument("minutes", IntegerArgumentType.integer(1, MAX_MINUTES))
                                     .executes(AdminMenuModule::setInterval)))
+
+                    .then(Commands.literal("keep")
+                            .then(Commands.argument("days", IntegerArgumentType.integer(1, MAX_KEEP_DAYS))
+                                    .executes(AdminMenuModule::setKeep)))
 
                     .then(Commands.literal("tqb")
                             .then(Commands.literal("toggle").executes(AdminMenuModule::toggleTqb)))
@@ -83,6 +88,19 @@ public final class AdminMenuModule {
                 .append(Component.literal(" "))
                 .append(btn("§a[24小时]", "/mcdr interval 1440"));
         send(c, line1);
+
+        int keepDays = cfg.backup.keepDays;
+        String keepLabel = keepDays == 7 ? "一周" : keepDays == 14 ? "两周" : keepDays == 30 ? "一个月" : keepDays + " 天";
+        Component lineKeep = Component.literal("§7备份保留: §e近 " + keepDays + " 天 (" + keepLabel + ")   ")
+                .append(btn("§a[3天]", "/mcdr keep 3"))
+                .append(Component.literal(" "))
+                .append(btn("§a[一周]", "/mcdr keep 7"))
+                .append(Component.literal(" "))
+                .append(btn("§a[两周]", "/mcdr keep 14"))
+                .append(Component.literal(" "))
+                .append(btn("§a[一个月]", "/mcdr keep 30"));
+        send(c, lineKeep);
+        send(c, Component.literal("§8每天自动备份一次，超过保留天数的旧备份会自动删除"));
 
         Component line2 = Component.literal("§7自动备份: " + (tqbOn ? "§a开启" : "§c关闭") + "   ")
                 .append(btn(tqbOn ? "§c[关闭]" : "§a[开启]", "/mcdr tqb toggle"))
@@ -131,6 +149,27 @@ public final class AdminMenuModule {
         ModConfig.save(cfg);
         com.linger.mcdrtools.backup.BackupModule.resetTimer();
         msg(c, "§a自动备份间隔已设为 §e" + intervalText(minutes) + " §a（已保存）");
+        openMenu(c);
+        return 1;
+    }
+
+    /** One-click retention: daily backup + keep N days + immediately purge expired slots. */
+    private static int setKeep(CommandContext<CommandSourceStack> c) {
+        int days = IntegerArgumentType.getInteger(c, "days");
+        ModConfig cfg = McdrTools.getConfig();
+        cfg.backup.keepDays = days;
+        cfg.backup.slots = days;
+        cfg.backup.intervalMinutes = 1440;
+        cfg.backup.scheduledBackup = true;
+        ModConfig.save(cfg);
+
+        com.linger.mcdrtools.backup.BackupModule.setScheduled(true);
+        com.linger.mcdrtools.backup.BackupModule.resetTimer();
+        int removed = com.linger.mcdrtools.backup.BackupModule.cleanupExpiredPublic(c.getSource().getServer());
+
+        msg(c, "§a备份保留已设为 §e近 " + days + " 天§a（每天自动备份一次，最多保留 "
+                + days + " 份，超期旧备份自动删除）"
+                + (removed > 0 ? " §7· 已清理 " + removed + " 个过期槽位" : ""));
         openMenu(c);
         return 1;
     }
